@@ -47,8 +47,8 @@ export default function RegisterPage() {
         {error && <ErrorMessage message={error} />}
         <TextField label="Nom complet" autoComplete="name" error={errors.fullName?.message} {...register('fullName')} />
         <TextField label="Adresse e-mail" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
-        <TextField label="Mot de passe" type="password" autoComplete="new-password" error={errors.password?.message} {...register('password')} />
-        <TextField label="Confirmer le mot de passe" type="password" autoComplete="new-password" error={errors.confirm?.message} {...register('confirm')} />
+        <TextField label="Mot de passe" type="password" autoComplete="new-password" error={errors.password?.message} showPasswordToggle {...register('password')} />
+        <TextField label="Confirmer le mot de passe" type="password" autoComplete="new-password" error={errors.confirm?.message} showPasswordToggle {...register('confirm')} />
         <Button type="submit" loading={isSubmitting} className="w-full">Créer mon compte</Button>
       </form>
       <p className="mt-6 text-slate-600">

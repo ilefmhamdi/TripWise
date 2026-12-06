@@ -48,7 +48,7 @@ export default function LoginPage() {
         {locationState?.message && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{locationState.message}</p>}
         {error && <ErrorMessage message={error} />}
         <TextField label="Adresse e-mail" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
-        <TextField label="Mot de passe" type="password" autoComplete="current-password" error={errors.password?.message} {...register('password')} />
+        <TextField label="Mot de passe" type="password" autoComplete="current-password" error={errors.password?.message} showPasswordToggle {...register('password')} />
         {!mfaToken && <p className="-mt-2 text-right"><Link to="/forgot-password" className="text-sm font-semibold text-blue-700 underline">Mot de passe oublié ?</Link></p>}
         {mfaToken && (
           <>

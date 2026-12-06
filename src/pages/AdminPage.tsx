@@ -15,8 +15,18 @@ export default function AdminPage() {
   const [liveStats, setLiveStats] = useState<{ users: number; trips: number } | null>(null)
   useEffect(() => {
     if (env.useMock) return
-    void premiumService.getAdminUsers().then((users: any[]) => setLiveUsers(users.map((u) => ({ name: u.fullName, role: u.role, plan: u.plan })))) .catch(() => undefined)
-    void premiumService.getAdminStats().then(setLiveStats).catch(() => undefined)
+    void premiumService.getAdminUsers().then((users) => {
+      if (!Array.isArray(users)) return
+      setLiveUsers(users.map((u: unknown) => {
+        const user = u as { fullName: string; role: string; plan: string }
+        return { name: user.fullName, role: user.role, plan: user.plan } as (typeof USERS)[number]
+      }))
+    }).catch(() => undefined)
+    void premiumService.getAdminStats().then((stats) => {
+      if (stats && typeof stats === 'object' && 'users' in stats && 'trips' in stats) {
+        setLiveStats({ users: Number(stats.users), trips: Number(stats.trips) })
+      }
+    }).catch(() => undefined)
   }, [])
   // Model monitoring on synthetic searches: share of plans that respect the budget.
   const budgetRate = useMemo(() => {

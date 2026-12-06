@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 import { env } from '../lib/env'
 import { travelService } from '../services/travelService'
 import { api } from '../services/api'
+import type { SavedTrip } from '../types/travel'
 
 const LINKS = [
   { to: '/plan', title: 'Créer un itinéraire', text: 'Comparez trois propositions selon vos envies et votre budget.', icon: Compass, tone: 'bg-blue-50 text-blue-700', action: 'Lancer le planificateur' },
@@ -22,6 +23,15 @@ const DEMO_TRIPS = [
   { destination: 'Barcelone', dates: '18-23 juillet', pax: 3, budget: '€2 450', strategy: 'Premium Escape', status: 'Préparation' },
 ]
 
+interface DashboardTrip {
+  destination: string
+  title?: string
+  dates: string
+  budget: string
+  strategy: string
+  status: string
+}
+
 export default function DashboardPage() {
   const { user } = useAuth()
   const profile = loadUserProfile(user)
@@ -29,14 +39,25 @@ export default function DashboardPage() {
   const currentPlan = selected === null ? null : plans[selected]
   const currentCost = currentPlan && search ? totalCost(currentPlan, search) : 0
   const firstName = profile.firstName || user?.fullName?.trim().split(/\s+/)[0] || 'voyageur'
-  const [savedTrips, setSavedTrips] = useState<any[]>([])
+  const [savedTrips, setSavedTrips] = useState<SavedTrip[]>([])
   const [loyalty, setLoyalty] = useState<{ points: number; level: string } | null>(null)
 
   useEffect(() => {
     if (env.useMock) return
-    void travelService.listTrips().then((trips) => setSavedTrips(trips as any[])).catch(() => undefined)
+    void travelService.listTrips().then(setSavedTrips).catch(() => undefined)
     void api.get('/loyalty/me').then(({ data }) => setLoyalty(data)).catch(() => undefined)
   }, [])
+
+  const displayTrips: DashboardTrip[] = env.useMock
+    ? DEMO_TRIPS
+    : savedTrips.map((trip) => ({
+        destination: trip.destination,
+        title: trip.title,
+        dates: `${trip.search.days} jours · ${trip.search.pax} voyageurs`,
+        budget: `${trip.search.budget.toLocaleString('fr-FR')} TND`,
+        strategy: STRATEGIES[trip.strategy].label,
+        status: 'Sauvegardé',
+      }))
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12">
@@ -76,12 +97,12 @@ export default function DashboardPage() {
         <div>
           <div className="mb-4 flex items-end justify-between gap-4"> <div><p className="text-sm font-bold uppercase tracking-widest text-coral-600">Mes voyages</p><h2 className="mt-1 text-3xl font-bold">Votre carnet</h2></div> </div>
           <div className="grid gap-4">
-            {(env.useMock ? DEMO_TRIPS : savedTrips).map((trip: any) => (
+            {displayTrips.map((trip) => (
               <Card key={trip.destination ?? trip.title} className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <div className="flex items-center gap-3"><h3 className="text-xl font-bold">{trip.destination ?? trip.title}</h3><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-[.18em] text-slate-700">{trip.status ?? 'Sauvegardé'}</span></div>
-                  <p className="mt-2 text-sm text-slate-600">{trip.dates ?? `${trip.search?.days ?? '?'} jours · ${trip.search?.pax ?? '?'} voyageurs`} · Budget {trip.budget ?? trip.search?.budget ?? 'serveur'}</p>
-                  <p className="mt-1 text-sm text-slate-500">{trip.strategy ?? 'Plan serveur'}</p>
+                  <div className="flex items-center gap-3"><h3 className="text-xl font-bold">{trip.destination}</h3><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-[.18em] text-slate-700">{trip.status}</span></div>
+                  <p className="mt-2 text-sm text-slate-600">{trip.dates} · Budget {trip.budget}</p>
+                  <p className="mt-1 text-sm text-slate-500">{trip.strategy}</p>
                 </div>
                 <div className="flex gap-2">
                   <Link to="/trip" className="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50">Consulter</Link>

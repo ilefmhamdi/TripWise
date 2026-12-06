@@ -45,13 +45,3 @@ export interface TravelPreferences {
   interests: string[]
   strategy: TravelStrategy
 }
-
-export interface TravelRecommendation {
-  id: string
-  destination: string
-  title: string
-  estimatedCost: number
-  currency: string
-  compatibilityScore: number
-  explanation: string
-}
