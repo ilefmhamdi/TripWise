@@ -17,9 +17,10 @@ export const api = axios.create({
 })
 
 export async function refreshAccessToken(): Promise<AuthResponse> {
-  const { data } = await axios.post<AuthResponse>(`${env.apiBaseUrl}/auth/refresh`, null, {
+  const { data } = await axios.post<AuthResponse>(`${env.apiBaseUrl}/auth/refresh`, {}, {
     withCredentials: true,
     timeout: 15_000,
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
   })
   setAccessToken(data.accessToken)
   return data

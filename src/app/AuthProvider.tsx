@@ -26,8 +26,19 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       ready,
-      login: async (p) => setUser((await authService.login(p)).user),
-      register: async (p) => setUser((await authService.register(p)).user),
+      updateUser: setUser,
+      login: async (p) => {
+        const result = await authService.login(p)
+        if ('accessToken' in result) setUser(result.user)
+        return result
+      },
+      register: async (p) => {
+        const result = await authService.register(p)
+        if (!result.verificationRequired) setUser(result.user)
+        return result
+      },
+      verifyEmail: async (email, code) => setUser((await authService.verifyEmail(email, code)).user),
+      resendVerification: async (email) => authService.resendVerification(email),
       logout: async () => {
         await authService.logout().catch(() => undefined)
         setUser(null)

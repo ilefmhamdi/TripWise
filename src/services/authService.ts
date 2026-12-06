@@ -1,6 +1,6 @@
 import { env } from '../lib/env'
 import type { User } from '../types'
-import type { AuthResponse, LoginPayload, RegisterPayload } from '../types/auth'
+import type { AuthResponse, LoginPayload, LoginResponse, RegisterPayload, RegistrationResponse } from '../types/auth'
 import { api, refreshAccessToken, setAccessToken } from './api'
 
 // Mock mode (VITE_USE_MOCK=true): an email starting with "admin" gets the ADMIN role.
@@ -32,13 +32,44 @@ const store = (res: AuthResponse) => {
 }
 
 export const authService = {
-  async login(payload: LoginPayload): Promise<AuthResponse> {
+  async login(payload: LoginPayload): Promise<LoginResponse> {
     if (env.useMock) return store(mockSession(payload.email))
-    return store((await api.post<AuthResponse>('/auth/login', payload)).data)
+    const { data } = await api.post<LoginResponse>('/auth/login', payload)
+    return 'accessToken' in data ? store(data) : data
   },
-  async register(payload: RegisterPayload): Promise<AuthResponse> {
-    if (env.useMock) return store(mockSession(payload.email, payload.fullName))
-    return store((await api.post<AuthResponse>('/auth/register', payload)).data)
+  async register(payload: RegisterPayload): Promise<RegistrationResponse> {
+    if (env.useMock) {
+      const session = store(mockSession(payload.email, payload.fullName))
+      return { verificationRequired: false, user: session.user }
+    }
+    const { data } = await api.post<{ verificationRequired: true; email: string }>('/auth/register', payload)
+    return data
+  },
+  async verifyEmail(email: string, code: string): Promise<AuthResponse> {
+    if (env.useMock) return store(mockSession(email))
+    return store((await api.post<AuthResponse>('/auth/verify-email', { email, code })).data)
+  },
+  async resendVerification(email: string): Promise<void> {
+    if (!env.useMock) await api.post('/auth/resend-verification', { email })
+  },
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    if (!env.useMock) await api.post('/users/me/password', { currentPassword, newPassword })
+  },
+  async requestPasswordReset(email: string): Promise<void> {
+    if (!env.useMock) await api.post('/auth/forgot-password', { email })
+  },
+  async resetPassword(token: string, password: string): Promise<void> {
+    if (!env.useMock) await api.post('/auth/reset-password', { token, password })
+  },
+  async setupMfa(): Promise<{ secret: string; otpauthUrl: string }> {
+    if (env.useMock) return { secret: 'MOCKMFASECRET', otpauthUrl: 'otpauth://totp/TripWise:demo?secret=MOCKMFASECRET' }
+    return (await api.post<{ secret: string; otpauthUrl: string }>('/auth/mfa/setup')).data
+  },
+  async verifyMfa(secret: string, code: string): Promise<void> {
+    if (!env.useMock) await api.post('/auth/mfa/verify', { secret, code })
+  },
+  async disableMfa(password: string): Promise<void> {
+    if (!env.useMock) await api.post('/auth/mfa/disable', { password })
   },
   async refresh(): Promise<AuthResponse | null> {
     return env.useMock ? null : refreshAccessToken()

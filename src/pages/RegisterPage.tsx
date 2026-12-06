@@ -7,6 +7,7 @@ import Button from '../components/ui/Button'
 import ErrorMessage from '../components/ui/ErrorMessage'
 import { registerSchema, type RegisterForm } from '../features/auth/schemas'
 import { useAuth } from '../hooks/useAuth'
+import axios from 'axios'
 
 export default function RegisterPage() {
   const { register: signUp } = useAuth()
@@ -19,15 +20,22 @@ export default function RegisterPage() {
   const onSubmit = async ({ fullName, email, password }: RegisterForm) => {
     setError(null)
     try {
-      await signUp({ fullName, email, password })
-      navigate('/dashboard', { replace: true })
+      const result = await signUp({ fullName, email, password })
+      if (result.verificationRequired) {
+        navigate('/verify-email', { replace: true, state: { email: result.email } })
+      } else {
+        navigate('/dashboard', { replace: true })
+      }
     } catch (cause) {
-      // Keep API details out of the UI, but explain the most common setup issue.
+      if (axios.isAxiosError<{ message?: string }>(cause) && cause.response?.data.message) {
+        setError(cause.response.data.message)
+        return
+      }
       const isNetworkError = cause instanceof Error &&
         ('message' in cause) &&
         /network error|failed to fetch|err_connection_refused/i.test(cause.message)
       setError(isNetworkError
-        ? 'Le serveur est injoignable. Pour tester le frontend seul, activez le mode démo dans le fichier .env (VITE_USE_MOCK=true), puis redémarrez npm run dev.'
+        ? 'Le serveur est injoignable. Vérifiez que le backend est démarré.'
         : 'Impossible de créer le compte. Vérifiez les champs : mot de passe de 10 caractères minimum avec une minuscule, une majuscule et un chiffre. Si le problème persiste, vérifiez la configuration de l’API.')
     }
   }

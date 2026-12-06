@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Camera, ImageOff, Trash2, UploadCloud } from 'lucide-react'
 import Button from '../ui/Button'
 
 const ACCEPTED = 'image/jpeg,image/png,image/webp'
-const MAX_SIZE_BYTES = 5 * 1024 * 1024
+const MAX_SIZE_BYTES = 2 * 1024 * 1024
 
 interface Props {
   value: string | null
@@ -14,9 +14,7 @@ interface Props {
 export default function AccountPhotoEditor({ value, onChange, onRemove }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [preview, setPreview] = useState<string | null>(value)
-
-  const currentSource = useMemo(() => preview ?? value, [preview, value])
+  const currentSource = value
 
   const validateFile = (file?: File | null) => {
     if (!file) return false
@@ -25,7 +23,7 @@ export default function AccountPhotoEditor({ value, onChange, onRemove }: Props)
       return false
     }
     if (file.size > MAX_SIZE_BYTES) {
-      setError('La photo est trop volumineuse. La taille maximale est de 5 Mo.')
+      setError('La photo est trop volumineuse. La taille maximale est de 2 Mo.')
       return false
     }
     setError(null)
@@ -37,14 +35,13 @@ export default function AccountPhotoEditor({ value, onChange, onRemove }: Props)
     const reader = new FileReader()
     reader.onload = () => {
       const nextValue = typeof reader.result === 'string' ? reader.result : null
-      setPreview(nextValue)
       onChange(nextValue)
     }
+    reader.onerror = () => setError('Impossible de lire cette image.')
     reader.readAsDataURL(file)
   }
 
   const clearPreview = () => {
-    setPreview(null)
     onChange(null)
     onRemove()
     if (inputRef.current) inputRef.current.value = ''

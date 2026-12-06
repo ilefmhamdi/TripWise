@@ -7,7 +7,10 @@ import {
   type Change,
   type Plan,
   type Search,
+  type StrategyKey,
 } from './engine'
+import { env } from '../../lib/env'
+import { travelService } from '../../services/travelService'
 
 interface TripState {
   search: Search | null
@@ -15,7 +18,7 @@ interface TripState {
   selected: number | null
   history: string[]
 
-  generate: (search: Search) => void
+  generate: (search: Search) => Promise<void>
   select: (index: number) => void
   removeActivity: (day: number, index: number) => void
   applyRescue: (label: string, changes: Change[]) => void
@@ -41,15 +44,34 @@ export const useTrip = create<TripState>()(
       selected: null,
       history: [],
 
-      generate: (search) => {
+      generate: async (search) => {
+        if (!env.useMock) {
+          const recommendations = await travelService.recommend({
+            ...search,
+            month: search.month + 1,
+          })
+          const strategyMap: Record<string, StrategyKey> = {
+            SMART_SAVER: 'saver',
+            BALANCED_TRIP: 'balanced',
+            PREMIUM_ESCAPE: 'premium',
+          }
+          const fallback = generatePlans(search)
+          const plans = recommendations.map((recommendation, index) => ({
+            ...fallback[index],
+            key: strategyMap[recommendation.strategy] ?? fallback[index].key,
+            dest: recommendation.destination,
+            score: {
+              budget: recommendation.budgetScore,
+              interests: recommendation.interestsScore,
+              season: recommendation.seasonScore,
+              overall: recommendation.compatibilityScore,
+            },
+          }))
+          set({ search, plans, selected: null, history: [] })
+          return
+        }
         const plans = generatePlans(search)
-
-        set({
-          search,
-          plans,
-          selected: null,
-          history: [],
-        })
+        set({ search, plans, selected: null, history: [] })
       },
 
       select: (index) =>

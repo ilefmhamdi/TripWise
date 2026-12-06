@@ -18,11 +18,15 @@ export default function PlannerPage() {
   const set = <K extends keyof Search>(k: K, v: Search[K]) => setForm((f) => ({ ...f, [k]: v }))
   const toggle = (i: Interest) => set('interests', form.interests.includes(i) ? form.interests.filter((x) => x !== i) : [...form.interests, i])
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!(form.budget >= 500)) return setError('Budget minimum : 500 TND.')
     setError(null)
-    generate(form)
+    try {
+      await generate(form)
+    } catch {
+      setError('Impossible de contacter le serveur de recommandations.')
+    }
   }
 
   return (

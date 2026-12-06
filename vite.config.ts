@@ -4,6 +4,6 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { proxy: { '/api': 'http://localhost:8080' } }, // Spring Boot
+  server: { proxy: { '/api': 'http://localhost:3000' } },
   test: { environment: 'jsdom', globals: false, setupFiles: ['./src/tests/setup.ts'] },
 })

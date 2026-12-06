@@ -1,6 +1,8 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Card from '../components/ui/Card'
 import { generatePlans, totalCost, type Search } from '../features/trip/engine'
+import { env } from '../lib/env'
+import { premiumService } from '../services/premiumService'
 
 const USERS = [
   { name: 'Sami Ben Ali', role: 'TRAVELER', plan: 'PLUS' },
@@ -9,6 +11,13 @@ const USERS = [
 ]
 
 export default function AdminPage() {
+  const [liveUsers, setLiveUsers] = useState<typeof USERS>([])
+  const [liveStats, setLiveStats] = useState<{ users: number; trips: number } | null>(null)
+  useEffect(() => {
+    if (env.useMock) return
+    void premiumService.getAdminUsers().then((users: any[]) => setLiveUsers(users.map((u) => ({ name: u.fullName, role: u.role, plan: u.plan })))) .catch(() => undefined)
+    void premiumService.getAdminStats().then(setLiveStats).catch(() => undefined)
+  }, [])
   // Model monitoring on synthetic searches: share of plans that respect the budget.
   const budgetRate = useMemo(() => {
     let ok = 0, n = 0
@@ -24,7 +33,7 @@ export default function AdminPage() {
     <section className="mx-auto max-w-5xl space-y-6 px-6 py-10">
       <h1 className="text-3xl font-bold text-slate-900">Administration</h1>
       <div className="grid gap-5 sm:grid-cols-3">
-        <Card><p className="text-sm text-slate-500">Utilisateurs (démo)</p><p className="text-3xl font-bold">{USERS.length}</p></Card>
+        <Card><p className="text-sm text-slate-500">Utilisateurs</p><p className="text-3xl font-bold">{env.useMock ? USERS.length : (liveStats?.users ?? liveUsers.length)}</p></Card>
         <Card><p className="text-sm text-slate-500">Plans dans le budget</p><p className="text-3xl font-bold">{budgetRate} %</p><p className="text-xs text-slate-500">Données synthétiques</p></Card>
         <Card><p className="text-sm text-slate-500">Destinations au catalogue</p><p className="text-3xl font-bold">5</p></Card>
       </div>
@@ -32,7 +41,7 @@ export default function AdminPage() {
         <h2 className="mb-3 text-lg font-semibold">Utilisateurs</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left"><thead><tr className="border-b border-slate-200"><th className="py-2">Nom</th><th>Rôle</th><th>Abonnement</th></tr></thead>
-            <tbody>{USERS.map((u) => <tr key={u.name} className="border-b border-slate-100"><td className="py-2">{u.name}</td><td>{u.role}</td><td>{u.plan}</td></tr>)}</tbody></table>
+            <tbody>{(env.useMock ? USERS : liveUsers).map((u) => <tr key={u.name} className="border-b border-slate-100"><td className="py-2">{u.name}</td><td>{u.role}</td><td>{u.plan}</td></tr>)}</tbody></table>
         </div>
       </Card>
     </section>

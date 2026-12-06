@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom'
 import RequireAuth from '../components/guards/RequireAuth'
 import MainLayout from '../components/layout/MainLayout'
+import LoadingSpinner from '../components/ui/LoadingSpinner'
 import HomePage from '../pages/HomePage'
 
 const page = (load: () => Promise<{ default: React.ComponentType }>) => ({
@@ -9,11 +10,15 @@ const page = (load: () => Promise<{ default: React.ComponentType }>) => ({
 
 export const router = createBrowserRouter([
   {
+    HydrateFallback: LoadingSpinner,
     element: <MainLayout />,
     children: [
       { index: true, element: <HomePage /> },
       { path: 'login', ...page(() => import('../pages/LoginPage')) },
       { path: 'register', ...page(() => import('../pages/RegisterPage')) },
+      { path: 'forgot-password', ...page(() => import('../pages/ForgotPasswordPage')) },
+      { path: 'reset-password', ...page(() => import('../pages/ResetPasswordPage')) },
+      { path: 'verify-email', ...page(() => import('../pages/VerifyEmailPage')) },
       { path: 'forbidden', ...page(() => import('../pages/ForbiddenPage')) },
       {
         element: <RequireAuth />,

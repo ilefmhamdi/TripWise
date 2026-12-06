@@ -89,6 +89,8 @@ function toRecommendation(
 }
 
 export const travelService = {
+  searchRequestId: null as string | null,
+  lastTripId: null as string | null,
   async recommend(
     search: TravelSearchPayload,
   ): Promise<TravelRecommendation[]> {
@@ -98,12 +100,12 @@ export const travelService = {
       )
     }
 
-    const { data } = await api.post<TravelRecommendation[]>(
+    const { data } = await api.post<{ searchRequestId: string; recommendations: TravelRecommendation[] }>(
       '/travel/recommendations',
       search,
     )
-
-    return data
+    this.searchRequestId = data.searchRequestId
+    return data.recommendations
   },
 
   async listTrips(): Promise<SavedTrip[]> {
@@ -111,8 +113,21 @@ export const travelService = {
       return readSavedTrips()
     }
 
-    const { data } = await api.get<SavedTrip[]>('/travel/trips')
-    return data
+    const { data } = await api.get<{ items: any[] } | any[]>('/travel/trips')
+    const items = Array.isArray(data) ? data : data.items
+    return items.map((trip: any) => {
+      const now = new Date().toISOString()
+      return {
+        id: trip.id,
+        title: trip.title,
+        destination: trip.destination?.name ?? trip.destinationId,
+        strategy: trip.strategy === 'SMART_SAVER' ? 'saver' : trip.strategy === 'PREMIUM_ESCAPE' ? 'premium' : 'balanced',
+        search: trip.searchSnapshot ?? { budget: Number(trip.budget), dep: Number(trip.departureFactor), month: trip.departureMonth - 1, days: trip.durationDays, pax: trip.travelers, interests: [] },
+        plan: trip.plan ?? trip.searchSnapshot?.plan,
+        createdAt: trip.createdAt ?? now,
+        updatedAt: trip.updatedAt ?? now,
+      } as SavedTrip
+    })
   },
 
   async getTrip(id: string): Promise<SavedTrip> {
@@ -135,12 +150,29 @@ export const travelService = {
 
   async saveTrip(payload: CreateTripPayload): Promise<SavedTrip> {
     if (!env.useMock) {
-      const { data } = await api.post<SavedTrip>(
-        '/travel/trips',
-        payload,
-      )
-
-      return data
+      if (!this.searchRequestId) throw new Error('Générez d’abord des recommandations.')
+      const strategyMap: Record<string, 'SMART_SAVER' | 'BALANCED_TRIP' | 'PREMIUM_ESCAPE'> = {
+        saver: 'SMART_SAVER',
+        balanced: 'BALANCED_TRIP',
+        premium: 'PREMIUM_ESCAPE',
+      }
+      const { data } = await api.post<any>('/travel/trips', {
+        searchRequestId: this.searchRequestId,
+        strategy: strategyMap[payload.plan.key],
+        title: payload.title,
+      })
+      this.lastTripId = data.id
+      const now = new Date().toISOString()
+      return {
+        id: data.id,
+        title: data.title,
+        destination: data.destinationId,
+        strategy: payload.plan.key,
+        search: payload.search,
+        plan: payload.plan,
+        createdAt: data.createdAt ?? now,
+        updatedAt: data.updatedAt ?? now,
+      }
     }
 
     const trips = readSavedTrips()
@@ -158,6 +190,7 @@ export const travelService = {
     }
 
     writeSavedTrips([trip, ...trips])
+    this.lastTripId = trip.id
 
     return trip
   },

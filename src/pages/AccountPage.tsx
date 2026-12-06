@@ -1,12 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import axios from 'axios'
 import { AlertTriangle, CheckCircle2, Lock, Mail, ShieldCheck, Sparkles } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import AccountPhotoEditor from '../components/account/AccountPhotoEditor'
 import Card from '../components/ui/Card'
 import Tabs from '../components/ui/Tabs'
 import { loyaltyLevel, LEVELS } from '../features/loyalty/levels'
 import { INTERESTS, type Interest } from '../features/trip/engine'
 import { useAuth } from '../hooks/useAuth'
-import { buildInitials, emptyProfile, loadUserProfile, saveUserProfile } from '../services/profileService'
+import { authService } from '../services/authService'
+import { buildInitials, fetchUserProfile, loadUserProfile, saveUserProfile, saveUserProfileToApi } from '../services/profileService'
+import { env } from '../lib/env'
+import type { TravelProfile } from '../services/profileService'
+import { premiumService } from '../services/premiumService'
 
 const TABS = ['Profil', 'Abonnement', 'TripMiles', 'Sécurité'] as const
 const PLANS = [
@@ -19,35 +25,92 @@ const ACTIONS = [['Compléter son profil', 50], ['Donner un avis vérifié', 30]
 const inputClass = 'mt-2 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100'
 
 export default function AccountPage() {
-  const { user } = useAuth()
+  const { user, updateUser, logout } = useAuth()
+  const navigate = useNavigate()
   const [tab, setTab] = useState<(typeof TABS)[number]>('Profil')
   const [profile, setProfile] = useState(() => loadUserProfile(user))
+  const [savedProfile, setSavedProfile] = useState(() => loadUserProfile(user))
   const [saving, setSaving] = useState(false)
+  const [loadingProfile, setLoadingProfile] = useState(!env.useMock)
   const [savedSuccess, setSavedSuccess] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [photoDraft, setPhotoDraft] = useState<string | null>(profile.photoUrl)
   const [interests, setInterests] = useState<Interest[]>(profile.interests as Interest[])
+  const [emailDraft, setEmailDraft] = useState(profile.pendingEmail ?? profile.email)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordSaving, setPasswordSaving] = useState(false)
+  const [passwordError, setPasswordError] = useState<string | null>(null)
 
   useEffect(() => {
-    const next = loadUserProfile(user)
-    setProfile(next)
-    setPhotoDraft(next.photoUrl)
-    setInterests(next.interests as Interest[])
-  }, [user])
+    let active = true
+    const apply = (next: TravelProfile) => {
+      setProfile(next)
+      setSavedProfile(next)
+      setPhotoDraft(next.photoUrl)
+      setInterests(next.interests as Interest[])
+      setEmailDraft(next.pendingEmail ?? next.email)
+    }
+    const fallback = loadUserProfile(user)
+    apply(fallback)
+    if (!env.useMock) {
+      void fetchUserProfile(user)
+        .then((result) => {
+          if (active && result) {
+            apply(result.profile)
+          }
+        })
+        .catch(() => {
+          if (active) setError('Impossible de charger les informations du compte.')
+        })
+        .finally(() => active && setLoadingProfile(false))
+      void premiumService.getLoyalty().then((loyalty) => setProfile((current) => ({ ...current, tripMiles: loyalty.points }))).catch(() => undefined)
+      void premiumService.getSubscription().then((subscription) => {
+        if (subscription?.plan?.code) setProfile((current) => ({ ...current, subscription: subscription.plan.code }))
+      }).catch(() => undefined)
+    }
+    return () => { active = false }
+  }, [user, updateUser])
 
   const lv = useMemo(() => loyaltyLevel(profile.tripMiles ?? 620), [profile.tripMiles])
 
-  const saveProfile = () => {
+  const saveProfile = async () => {
     setSaving(true)
     setError(null)
     setSavedSuccess(null)
-    window.setTimeout(() => {
-      const next = { ...profile, photoUrl: photoDraft, interests }
-      setProfile(next)
-      saveUserProfile(next)
-      setSavedSuccess('Modifications enregistrées dans le mode démonstration frontend.')
+    const next = { ...profile, photoUrl: photoDraft, interests }
+    try {
+      if (env.useMock) {
+        const demoProfile = { ...next, email: emailDraft.trim() || profile.email }
+        saveUserProfile(demoProfile, user)
+        setProfile(demoProfile)
+        setSavedProfile(demoProfile)
+        setEmailDraft(demoProfile.email)
+        setSavedSuccess('Modifications enregistrées dans le mode démonstration frontend.')
+      } else {
+        const result = await saveUserProfileToApi(next, emailDraft, savedProfile.photoUrl)
+        setProfile(result.profile)
+        setSavedProfile(result.profile)
+        setPhotoDraft(result.profile.photoUrl)
+        setInterests(result.profile.interests as Interest[])
+        setEmailDraft(result.profile.pendingEmail ?? result.profile.email)
+        updateUser(result.user)
+        setSavedSuccess(result.profile.pendingEmail
+          ? 'Profil enregistré. Un code de confirmation a été envoyé à votre nouvelle adresse e-mail.'
+          : 'Modifications enregistrées dans votre compte.')
+      }
+    } catch (cause) {
+      if (axios.isAxiosError(cause) && cause.response?.status === 409) {
+        setError('Cette adresse e-mail ou ce nom d’utilisateur est déjà utilisé.')
+      } else if (axios.isAxiosError(cause) && cause.response?.status === 400) {
+        setError('Certaines informations sont invalides. Vérifiez les champs et réessayez.')
+      } else {
+        setError('Impossible d’enregistrer les modifications. Vérifiez les données et réessayez.')
+      }
+    } finally {
       setSaving(false)
-    }, 450)
+    }
   }
 
   const updateField = <K extends keyof typeof profile>(field: K, value: (typeof profile)[K]) => {
@@ -59,10 +122,41 @@ export default function AccountPage() {
     setProfile((current) => ({ ...current, photoUrl: null }))
   }
 
-  const isFormDirty = JSON.stringify({ ...profile, photoUrl: photoDraft, interests }) !== JSON.stringify(loadUserProfile(user))
+  const isFormDirty = JSON.stringify({
+    ...profile,
+    tripMiles: savedProfile.tripMiles,
+    subscription: savedProfile.subscription,
+    photoUrl: photoDraft,
+    interests,
+  }) !== JSON.stringify(savedProfile)
+    || emailDraft.trim().toLowerCase() !== (savedProfile.pendingEmail ?? savedProfile.email)
+
+  const changePassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setPasswordError(null)
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Les nouveaux mots de passe ne correspondent pas.')
+      return
+    }
+    setPasswordSaving(true)
+    try {
+      await authService.changePassword(currentPassword, newPassword)
+      await logout()
+      navigate('/login', { replace: true, state: { message: 'Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.' } })
+    } catch (cause) {
+      const message = axios.isAxiosError(cause) && cause.response?.status === 401
+        ? 'Le mot de passe actuel est incorrect.'
+        : axios.isAxiosError(cause) && cause.response?.status === 400
+          ? 'Le nouveau mot de passe doit être valide et différent de l’ancien.'
+          : 'Impossible de modifier le mot de passe. Réessayez.'
+      setPasswordError(message)
+    } finally {
+      setPasswordSaving(false)
+    }
+  }
 
   return (
-    <section className="mx-auto max-w-6xl px-6 py-10">
+    <section className="mx-auto max-w-6xl px-6 py-10" aria-busy={loadingProfile}>
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <p className="text-sm font-bold uppercase tracking-[0.22em] text-coral-600">Mon compte</p>
@@ -79,6 +173,7 @@ export default function AccountPage() {
         </div>
       </div>
 
+      {loadingProfile && <p role="status" className="my-4 text-sm text-slate-600">Chargement des informations de votre compte…</p>}
       <Tabs tabs={TABS} value={tab} onChange={setTab} />
 
       {tab === 'Profil' && (
@@ -87,9 +182,9 @@ export default function AccountPage() {
             <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
               <div>
                 <h2 className="text-xl font-bold text-slate-900">Photo de profil et identité</h2>
-                <p className="mt-1 text-sm text-slate-600">Les avatars sont stockés uniquement en démonstration frontend et ne remplacent pas les données backend.</p>
+                <p className="mt-1 text-sm text-slate-600">Votre photo et vos informations sont enregistrées dans votre compte.</p>
               </div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700"><CheckCircle2 size={14} /> {profile.emailVerified ? 'E-mail vérifié' : 'Vérification en attente'}</div>
+              <div className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${profile.emailVerified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}><CheckCircle2 size={14} /> {profile.emailVerified ? 'E-mail vérifié' : 'Vérification en attente'}</div>
             </div>
             <AccountPhotoEditor value={photoDraft} onChange={(next) => { setPhotoDraft(next); setProfile((current) => ({ ...current, photoUrl: next })) }} onRemove={handlePhotoRemove} />
             <div className="grid gap-4 md:grid-cols-2">
@@ -97,7 +192,14 @@ export default function AccountPage() {
               <label className="text-sm font-medium text-slate-700">Nom<input value={profile.lastName} onChange={(e) => updateField('lastName', e.target.value)} className={inputClass} /></label>
               <label className="text-sm font-medium text-slate-700">Nom d’affichage<input value={profile.displayName} onChange={(e) => updateField('displayName', e.target.value)} className={inputClass} /></label>
               <label className="text-sm font-medium text-slate-700">Nom d’utilisateur<input value={profile.username} onChange={(e) => updateField('username', e.target.value)} className={inputClass} /></label>
-              <label className="text-sm font-medium text-slate-700">Adresse e-mail<input value={profile.email} onChange={(e) => updateField('email', e.target.value)} className={inputClass} /></label>
+              <label className="text-sm font-medium text-slate-700">Adresse e-mail actuelle<input value={profile.email} readOnly className={`${inputClass} bg-slate-50`} /></label>
+              <label className="text-sm font-medium text-slate-700">Nouvelle adresse e-mail<input type="email" autoComplete="email" value={emailDraft} onChange={(e) => setEmailDraft(e.target.value)} className={inputClass} /></label>
+              {profile.pendingEmail && (
+                <div className="md:col-span-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                  Un code a été envoyé à <strong>{profile.pendingEmail}</strong>. Votre adresse actuelle restera active jusqu’à la confirmation.
+                  <button type="button" onClick={() => navigate('/verify-email', { state: { email: profile.pendingEmail } })} className="ml-2 font-semibold underline">Saisir le code</button>
+                </div>
+              )}
               <label className="text-sm font-medium text-slate-700">Téléphone<input value={profile.phone} onChange={(e) => updateField('phone', e.target.value)} className={inputClass} /></label>
               <label className="text-sm font-medium text-slate-700">Date de naissance<input type="date" value={profile.dateOfBirth} onChange={(e) => updateField('dateOfBirth', e.target.value)} className={inputClass} /></label>
               <label className="text-sm font-medium text-slate-700">Pays<input value={profile.country} onChange={(e) => updateField('country', e.target.value)} className={inputClass} /></label>
@@ -113,7 +215,7 @@ export default function AccountPage() {
               <p className="mt-1 text-sm text-slate-600">Ces préférences peuvent alimenter la création d’un nouveau voyage sans redemander toutes les informations.</p>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="text-sm font-medium text-slate-700">Budget habituel<input value={profile.travelBudget} onChange={(e) => updateField('travelBudget', e.target.value)} className={inputClass} /></label>
+              <label className="text-sm font-medium text-slate-700">Budget habituel<input type="number" min="0" step="0.01" value={profile.travelBudget} onChange={(e) => updateField('travelBudget', e.target.value)} className={inputClass} /></label>
               <label className="text-sm font-medium text-slate-700">Type de voyage préféré<select value={profile.travelTypes[0] ?? 'détente'} onChange={(e) => updateField('travelTypes', [e.target.value, ...profile.travelTypes.filter((item) => item !== e.target.value)])} className={inputClass}><option value="aventure">Aventure</option><option value="détente">Détente</option><option value="culture">Culture</option><option value="gastronomie">Gastronomie</option><option value="nature">Nature</option><option value="shopping">Shopping</option><option value="luxe">Luxe</option></select></label>
               <label className="text-sm font-medium text-slate-700 md:col-span-2">Destinations préférées<textarea value={profile.preferredDestinations} onChange={(e) => updateField('preferredDestinations', e.target.value)} className={`${inputClass} min-h-24`} /></label>
               <div className="md:col-span-2">
@@ -133,8 +235,8 @@ export default function AccountPage() {
           </Card>
 
           <div className="flex flex-wrap items-center justify-end gap-3">
-            <button type="button" onClick={() => { const next = emptyProfile(user); setProfile(next); setPhotoDraft(next.photoUrl); setInterests(next.interests as Interest[]); setSavedSuccess('Les valeurs ont été restaurées.'); setError(null); }} className="rounded-full border border-slate-300 bg-white px-5 py-3 font-semibold text-slate-700">Annuler</button>
-            <button type="button" disabled={!isFormDirty || saving} onClick={saveProfile} className="rounded-full bg-blue-600 px-5 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
+            <button type="button" onClick={() => { setProfile(savedProfile); setPhotoDraft(savedProfile.photoUrl); setInterests(savedProfile.interests as Interest[]); setEmailDraft(savedProfile.pendingEmail ?? savedProfile.email); setSavedSuccess(null); setError(null); }} className="rounded-full border border-slate-300 bg-white px-5 py-3 font-semibold text-slate-700">Annuler</button>
+            <button type="button" disabled={!isFormDirty || saving || loadingProfile} onClick={saveProfile} className="rounded-full bg-blue-600 px-5 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">{saving ? 'Enregistrement…' : 'Enregistrer'}</button>
           </div>
           {savedSuccess && <p role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{savedSuccess}</p>}
           {error && <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
@@ -184,11 +286,19 @@ export default function AccountPage() {
               <p className="text-sm text-slate-500">Adresse e-mail du compte</p>
               <p className="mt-2 font-semibold text-slate-900">{profile.email}</p>
               <div className="mt-3 flex items-center gap-2 text-sm text-emerald-700"><ShieldCheck size={16} /> {profile.emailVerified ? 'Email vérifié' : 'Vérification en attente'}</div>
+              {profile.pendingEmail && <p className="mt-2 text-sm text-amber-800">Nouvelle adresse en attente de confirmation : {profile.pendingEmail}</p>}
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <button type="button" className="rounded-2xl border border-slate-300 bg-white px-4 py-3 font-semibold text-slate-800">Demander une modification du mot de passe</button>
-              <button type="button" className="rounded-2xl border border-slate-300 bg-white px-4 py-3 font-semibold text-slate-800">Récupération du mot de passe</button>
-            </div>
+            <form onSubmit={changePassword} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
+              <h3 className="font-semibold text-slate-900">Modifier le mot de passe</h3>
+              <label className="block text-sm font-medium text-slate-700">Mot de passe actuel<input type="password" autoComplete="current-password" required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} className={inputClass} /></label>
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="block text-sm font-medium text-slate-700">Nouveau mot de passe<input type="password" autoComplete="new-password" minLength={10} maxLength={128} required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className={inputClass} /></label>
+                <label className="block text-sm font-medium text-slate-700">Confirmer le nouveau mot de passe<input type="password" autoComplete="new-password" minLength={10} maxLength={128} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className={inputClass} /></label>
+              </div>
+              {passwordError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{passwordError}</p>}
+              <p className="text-sm text-slate-500">Après modification, vous devrez vous reconnecter avec votre nouveau mot de passe.</p>
+              <button type="submit" disabled={passwordSaving} className="rounded-full bg-blue-600 px-5 py-3 font-semibold text-white disabled:opacity-60">{passwordSaving ? 'Modification…' : 'Modifier le mot de passe'}</button>
+            </form>
             <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4">
               <div className="flex items-center gap-3"><Lock size={18} className="text-slate-700" /><span className="font-medium text-slate-800">Authentification multifacteur</span></div>
               <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${profile.mfaEnabled ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{profile.mfaEnabled ? 'Activée' : 'Désactivée'}</span>
@@ -198,7 +308,7 @@ export default function AccountPage() {
           <Card className="space-y-4">
             <div className="flex items-center gap-3"><AlertTriangle className="text-rose-600" size={20} /><h2 className="text-xl font-bold text-slate-900">Actions sensibles</h2></div>
             <div className="flex flex-wrap gap-3">
-              <button type="button" className="rounded-full border border-slate-300 bg-white px-5 py-3 font-semibold text-slate-800">Se déconnecter</button>
+              <button type="button" onClick={() => { void logout().then(() => navigate('/')) }} className="rounded-full border border-slate-300 bg-white px-5 py-3 font-semibold text-slate-800">Se déconnecter</button>
               <button type="button" className="rounded-full border border-rose-200 bg-rose-50 px-5 py-3 font-semibold text-rose-700" onClick={() => window.confirm('Voulez-vous vraiment demander la suppression de votre compte ?') && alert('Demande de suppression enregistrée. Le backend doit confirmer l’exécution.')}>Demander la suppression du compte</button>
             </div>
           </Card>

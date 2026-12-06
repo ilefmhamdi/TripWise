@@ -6,9 +6,18 @@ import RequireAuth from '../components/guards/RequireAuth'
 import { registerSchema } from '../features/auth/schemas'
 import type { User } from '../types'
 
-const noop = async () => undefined
-const state = (user: User | null, ready = true): AuthState => ({ user, ready, login: noop, register: noop, logout: noop })
 const traveler: User = { id: '1', fullName: 'Sami', email: 's@x.tn', role: 'TRAVELER', subscription: 'EXPLORER' }
+const noop = async () => undefined
+const state = (user: User | null, ready = true): AuthState => ({
+  user,
+  ready,
+  updateUser: () => undefined,
+  login: async () => ({ accessToken: 'test-token', user: traveler }),
+  register: async () => ({ verificationRequired: false, user: traveler }),
+  verifyEmail: noop,
+  resendVerification: noop,
+  logout: noop,
+})
 
 const renderGuard = (auth: AuthState, roles?: User['role'][]) =>
   render(

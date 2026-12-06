@@ -5,6 +5,10 @@ import { useAuth } from '../hooks/useAuth'
 import { useTrip } from '../features/trip/useTrip'
 import { STRATEGIES, tnd, totalCost } from '../features/trip/engine'
 import { buildInitials, loadUserProfile } from '../services/profileService'
+import { useEffect, useState } from 'react'
+import { env } from '../lib/env'
+import { travelService } from '../services/travelService'
+import { api } from '../services/api'
 
 const LINKS = [
   { to: '/plan', title: 'Créer un itinéraire', text: 'Comparez trois propositions selon vos envies et votre budget.', icon: Compass, tone: 'bg-blue-50 text-blue-700', action: 'Lancer le planificateur' },
@@ -25,6 +29,14 @@ export default function DashboardPage() {
   const currentPlan = selected === null ? null : plans[selected]
   const currentCost = currentPlan && search ? totalCost(currentPlan, search) : 0
   const firstName = profile.firstName || user?.fullName?.trim().split(/\s+/)[0] || 'voyageur'
+  const [savedTrips, setSavedTrips] = useState<any[]>([])
+  const [loyalty, setLoyalty] = useState<{ points: number; level: string } | null>(null)
+
+  useEffect(() => {
+    if (env.useMock) return
+    void travelService.listTrips().then((trips) => setSavedTrips(trips as any[])).catch(() => undefined)
+    void api.get('/loyalty/me').then(({ data }) => setLoyalty(data)).catch(() => undefined)
+  }, [])
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12">
@@ -47,9 +59,9 @@ export default function DashboardPage() {
       </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="flex items-center gap-4"><span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-blue-50 text-blue-700"><Compass /></span><div><p className="text-sm text-slate-500">Voyages planifiés</p><p className="text-2xl font-bold">{DEMO_TRIPS.length}</p><p className="text-xs text-slate-500">Données de démonstration</p></div></Card>
+        <Card className="flex items-center gap-4"><span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-blue-50 text-blue-700"><Compass /></span><div><p className="text-sm text-slate-500">Voyages planifiés</p><p className="text-2xl font-bold">{env.useMock ? DEMO_TRIPS.length : savedTrips.length}</p><p className="text-xs text-slate-500">{env.useMock ? 'Données de démonstration' : 'Synchronisés avec le serveur'}</p></div></Card>
         <Card className="flex items-center gap-4"><span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-700"><Wallet /></span><div><p className="text-sm text-slate-500">Budget total estimé</p><p className="text-xl font-bold">{currentPlan && search ? tnd(currentCost) : 'À définir'}</p><p className="text-xs text-slate-500">Synthèse locale</p></div></Card>
-        <Card className="flex items-center gap-4"><span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-amber-50 text-amber-700"><Crown /></span><div><p className="text-sm text-slate-500">TripMiles</p><p className="text-xl font-bold">{profile.tripMiles}</p><p className="text-xs text-slate-500">{profile.tripMiles >= 1500 ? 'Platinum' : 'Gold'}</p></div></Card>
+        <Card className="flex items-center gap-4"><span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-amber-50 text-amber-700"><Crown /></span><div><p className="text-sm text-slate-500">TripMiles</p><p className="text-xl font-bold">{loyalty?.points ?? profile.tripMiles}</p><p className="text-xs text-slate-500">{loyalty?.level ?? (profile.tripMiles >= 1500 ? 'Platinum' : 'Gold')}</p></div></Card>
         <Card className="flex items-center gap-4"><span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-rose-50 text-rose-700"><MapPinned /></span><div><p className="text-sm text-slate-500">Dernière activité</p><p className="text-xl font-bold">Budget</p><p className="text-xs text-slate-500">Mis à jour hier</p></div></Card>
       </div>
 
@@ -64,12 +76,12 @@ export default function DashboardPage() {
         <div>
           <div className="mb-4 flex items-end justify-between gap-4"> <div><p className="text-sm font-bold uppercase tracking-widest text-coral-600">Mes voyages</p><h2 className="mt-1 text-3xl font-bold">Votre carnet</h2></div> </div>
           <div className="grid gap-4">
-            {DEMO_TRIPS.map((trip) => (
-              <Card key={trip.destination} className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            {(env.useMock ? DEMO_TRIPS : savedTrips).map((trip: any) => (
+              <Card key={trip.destination ?? trip.title} className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <div className="flex items-center gap-3"><h3 className="text-xl font-bold">{trip.destination}</h3><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-[.18em] text-slate-700">{trip.status}</span></div>
-                  <p className="mt-2 text-sm text-slate-600">{trip.dates} · {trip.pax} voyageurs · Budget {trip.budget}</p>
-                  <p className="mt-1 text-sm text-slate-500">{trip.strategy}</p>
+                  <div className="flex items-center gap-3"><h3 className="text-xl font-bold">{trip.destination ?? trip.title}</h3><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-[.18em] text-slate-700">{trip.status ?? 'Sauvegardé'}</span></div>
+                  <p className="mt-2 text-sm text-slate-600">{trip.dates ?? `${trip.search?.days ?? '?'} jours · ${trip.search?.pax ?? '?'} voyageurs`} · Budget {trip.budget ?? trip.search?.budget ?? 'serveur'}</p>
+                  <p className="mt-1 text-sm text-slate-500">{trip.strategy ?? 'Plan serveur'}</p>
                 </div>
                 <div className="flex gap-2">
                   <Link to="/trip" className="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50">Consulter</Link>
