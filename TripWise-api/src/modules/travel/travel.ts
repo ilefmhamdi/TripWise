@@ -8,6 +8,8 @@ import { authenticate, requireRole } from '../../middleware/authenticate.js'
 import { requirePlan } from '../../middleware/requirePlan.js'
 import { validate } from '../../middleware/validate.js'
 import { AppError } from '../../middleware/errors.js'
+import { env } from '../../config/env.js'
+import { getWeatherForDestination } from '../../lib/weatherClient.js'
 
 export const travelRouter = Router()
 travelRouter.use(authenticate)
@@ -148,16 +150,20 @@ travelRouter.delete('/travel/trips/:id', async (req, res, next) => {
 
 travelRouter.post('/travel/trips/:id/rescue/proposals', validate(z.object({ mode: z.enum(['RAIN', 'BUDGET', 'TIME']), lostMinutes: z.number().int().nonnegative().default(0) })), async (req, res, next) => {
   try {
-    const trip = await prisma.trip.findFirst({ where: { id: req.params.id, userId: req.auth!.id }, include: { itineraryItems: { include: { activity: true } } } })
+    const trip = await prisma.trip.findFirst({ where: { id: req.params.id, userId: req.auth!.id }, include: { destination: true, itineraryItems: { include: { activity: true } } } })
     if (!trip) throw new AppError(404, 'Voyage introuvable.')
+    const weather = await getWeatherForDestination(trip.destination.name, env.WEATHER_API_KEY)
+    const rainExpected = weather.condition === 'rain' || weather.rainProbability >= 50
     const proposals = trip.itineraryItems.slice(0, req.body.mode === 'TIME' ? 3 : 5).map((item, index) => ({
       id: `${trip.id}-${item.id}-${index}`,
       itineraryItemId: item.id,
       title: req.body.mode === 'RAIN' ? 'Remplacer par une activité intérieure' : req.body.mode === 'BUDGET' ? 'Remplacer par une option économique' : 'Réorganiser les créneaux',
-      reason: 'Proposition du service Travel Rescue.',
+      reason: req.body.mode === 'RAIN'
+        ? `Météo live : ${weather.description}, probabilité de pluie ${weather.rainProbability} %.`
+        : 'Proposition du service Travel Rescue.',
       estimatedSavings: req.body.mode === 'BUDGET' ? Math.min(100, Number(item.cost) / 2) : 0,
     }))
-    res.json({ mode: req.body.mode, proposals })
+    res.json({ mode: req.body.mode, rainExpected, weather, proposals })
   } catch (error) { next(error) }
 })
 
@@ -219,5 +225,13 @@ travelRouter.get('/travel/trips/:id/export.pdf', requirePlan('PLUS'), async (req
     pdf.text(`Voyageurs : ${trip.travelers}`)
     pdf.text(`Budget : ${Number(trip.budget).toLocaleString('fr-FR')} TND`)
     pdf.end()
+  } catch (error) { next(error) }
+})
+
+travelRouter.get('/travel/weather/:destination', async (req, res, next) => {
+  try {
+    const destination = Array.isArray(req.params.destination) ? req.params.destination[0] : req.params.destination
+    const weather = await getWeatherForDestination(destination, env.WEATHER_API_KEY)
+    res.json({ destination, ...weather })
   } catch (error) { next(error) }
 })

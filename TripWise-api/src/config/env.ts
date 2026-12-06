@@ -18,6 +18,7 @@ const envSchema = z.object({
   AI_SERVICE_URL: z.string().url().default('http://localhost:8000'),
   AI_SERVICE_KEY: z.string().default('local-ai-service-key'),
   VAULT_ENC_KEY: z.string().min(32).default('change-this-vault-key-32bytes!!'),
+  WEATHER_API_KEY: z.string().default(''),
 })
 
 export const env = envSchema.parse(process.env)

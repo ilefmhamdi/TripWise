@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api } from '../../../services/api'
+import { useTrip } from '../useTrip'
 import Button from '../../../components/ui/Button'
 import Card from '../../../components/ui/Card'
 import { rescueProposals, type Plan, type RescueMode } from '../engine'
-import { useTrip } from '../useTrip'
 
 const MODES: { key: RescueMode; label: string }[] = [
   { key: 'rain', label: 'Il pleut' },
@@ -10,12 +11,38 @@ const MODES: { key: RescueMode; label: string }[] = [
   { key: 'time', label: "J'ai perdu deux heures" },
 ]
 
+interface WeatherInfo {
+  temperatureC: number
+  description: string
+  rainProbability: number
+  source: 'openweather' | 'fallback'
+}
+
 export default function RescueTab({ plan }: { plan: Plan }) {
   const [mode, setMode] = useState<RescueMode | null>(null)
+  const [weather, setWeather] = useState<WeatherInfo | null>(null)
+  const [loading, setLoading] = useState(false)
   const history = useTrip((s) => s.history)
   const apply = useTrip((s) => s.applyRescue)
   const changes = mode ? rescueProposals(plan, mode) : []
   const label = MODES.find((m) => m.key === mode)?.label ?? ''
+
+  useEffect(() => {
+    const fetchWeather = async () => {
+      setLoading(true)
+      try {
+        const response = await api.get<WeatherInfo>(`/travel/weather/${encodeURIComponent(plan.dest)}`)
+        setWeather(response.data)
+      } catch {
+        setWeather(null)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchWeather()
+  }, [plan.dest])
+
   return (
     <div className="space-y-4">
       <p className="text-slate-600">Choisissez l'imprévu. Rien ne change sans votre validation.</p>
@@ -44,6 +71,10 @@ export default function RescueTab({ plan }: { plan: Plan }) {
       <Card>
         <h2 className="font-semibold">Historique des changements</h2>
         {history.length ? <ul className="mt-2 list-disc pl-5">{history.map((h, i) => <li key={i}>{h}</li>)}</ul> : <p className="mt-2 text-slate-500">Aucun changement pour l'instant.</p>}
+      </Card>
+      <Card>
+        <h2 className="font-semibold">Météo actuelle</h2>
+        {loading ? <p>Chargement de la météo...</p> : weather ? <p>Actuellement : {weather.temperatureC}°C, {weather.description}. Probabilité de pluie : {weather.rainProbability}%. {weather.source === 'fallback' ? 'Mode secours local.' : 'Source OpenWeather.'}</p> : <p>Impossible de charger la météo</p>}
       </Card>
     </div>
   )
