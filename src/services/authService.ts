@@ -7,7 +7,7 @@ import { api, refreshAccessToken, setAccessToken } from './api'
 const mockSession = (email: string, fullName?: string): AuthResponse => {
   const userName = (fullName ?? email.split('@')[0] ?? 'Voyageur').trim()
   const user: User = {
-    id: crypto.randomUUID(),
+    id: `demo:${email.toLowerCase()}`,
     fullName: userName,
     displayName: userName.split(' ')[0] ?? userName,
     username: userName.toLowerCase().replace(/\s+/g, '.').replace(/[^a-z0-9.]/gi, ''),

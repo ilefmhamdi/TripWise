@@ -135,6 +135,9 @@ enum MetricDataType {
 model User {
   id                  String             @id @default(uuid())
   fullName            String
+  displayName         String?
+  username            String?            @unique
+  pendingEmail        String?
   email               String             @unique
   passwordHash        String
   role                Role               @default(TRAVELER)

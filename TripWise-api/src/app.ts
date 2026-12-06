@@ -18,6 +18,7 @@ import { loyaltyRouter, reviewRouter } from './modules/loyalty/loyalty.js'
 import { notificationRouter } from './modules/notification/notification.js'
 import { adminRouter, supportRouter } from './modules/admin/admin.js'
 import { prisma } from './lib/prisma.js'
+import path from 'node:path'
 
 const openApi = {
   openapi: '3.1.0',
@@ -66,6 +67,7 @@ export function createApp() {
   app.use('/api', notificationRouter)
   app.use('/api', adminRouter)
   app.use('/api', supportRouter)
+  app.use('/uploads', express.static(path.resolve('uploads'), { dotfiles: 'deny', fallthrough: false }))
   app.use(notFound)
   app.use(errorHandler)
   return app

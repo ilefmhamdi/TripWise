@@ -22,8 +22,8 @@ const registerSchema = z.object({
 })
 const loginSchema = z.object({ email: z.email().transform((value) => value.toLowerCase()), password: z.string().min(1), mfaToken: z.string().optional(), mfaCode: z.string().optional() })
 
-function publicUser(user: { id: string; fullName: string; email: string; role: 'TRAVELER' | 'PARTNER' | 'SUPPORT' | 'ADMIN'; plan: 'EXPLORER' | 'PLUS' | 'VIP'; emailVerified: boolean; mfaEnabled: boolean; avatarUrl: string | null }) {
-  return { id: user.id, fullName: user.fullName, email: user.email, role: user.role, subscription: user.plan, emailVerified: user.emailVerified, mfaEnabled: user.mfaEnabled, avatarUrl: user.avatarUrl }
+function publicUser(user: { id: string; fullName: string; displayName: string | null; username: string | null; pendingEmail: string | null; email: string; role: 'TRAVELER' | 'PARTNER' | 'SUPPORT' | 'ADMIN'; plan: 'EXPLORER' | 'PLUS' | 'VIP'; emailVerified: boolean; mfaEnabled: boolean; avatarUrl: string | null }) {
+  return { id: user.id, fullName: user.fullName, displayName: user.displayName, username: user.username, pendingEmail: user.pendingEmail, email: user.email, role: user.role, subscription: user.plan, emailVerified: user.emailVerified, mfaEnabled: user.mfaEnabled, avatarUrl: user.avatarUrl }
 }
 
 function setRefreshCookie(res: Parameters<typeof authRouter.get>[1] extends never ? never : any, token: string) {
