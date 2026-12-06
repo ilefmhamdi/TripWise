@@ -1,0 +1,538 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+ datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  TRAVELER
+  PARTNER
+  SUPPORT
+  ADMIN
+}
+
+enum PlanCode {
+  EXPLORER
+  PLUS
+  VIP
+}
+
+enum VerificationType {
+  EMAIL
+  RESET
+}
+
+enum Strategy {
+  SMART_SAVER
+  BALANCED_TRIP
+  PREMIUM_ESCAPE
+  SURPRISE_ME
+}
+
+enum InterestTag {
+  CULTURE
+  GASTRONOMY
+  BEACH
+  NATURE
+  SHOPPING
+  NIGHTLIFE
+}
+
+enum ExpenseCategory {
+  TRANSPORT
+  LODGING
+  MEALS
+  ACTIVITIES
+  OTHER
+}
+
+enum TripStatus {
+  SAVED
+  ARCHIVED
+}
+
+enum TripChangeType {
+  MANUAL
+  RESCUE
+}
+
+enum MemberStatus {
+  INVITED
+  ACCEPTED
+  DECLINED
+}
+
+enum MemberRole {
+  OWNER
+  MEMBER
+}
+
+enum SplitRule {
+  EQUAL
+  SHARES
+}
+
+enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  CANCELED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum MilesType {
+  EARN
+  SPEND
+  EXPIRE
+  ADJUST
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TicketType {
+  QUESTION
+  REPORT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum NotificationType {
+  REMINDER
+  BUDGET_ALERT
+  PLAN_CHANGE
+  SYSTEM
+}
+
+enum MetricName {
+  BUDGET_RESPECT
+  PRECISION_AT_K
+  NDCG_AT_K
+  COST_ERROR
+}
+
+enum MetricDataType {
+  SYNTHETIC
+  REAL
+}
+
+model User {
+  id                  String             @id @default(uuid())
+  fullName            String
+  email               String             @unique
+  passwordHash        String
+  role                Role               @default(TRAVELER)
+  plan                PlanCode           @default(EXPLORER)
+  emailVerified       Boolean            @default(false)
+  mfaEnabled          Boolean            @default(false)
+  mfaSecretEnc        String?
+  avatarUrl           String?
+  phone               String?
+  dateOfBirth         DateTime?
+  country             String?
+  city                String?
+  preferredLanguage   String?
+  timeZone            String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  deletedAt           DateTime?
+  trips               Trip[]
+  expenses            Expense[]
+  tripMembers         TripMember[]
+  vaultDocuments      VaultDocument[]
+  notifications       Notification[]
+  subscriptions       Subscription[]
+  payments            Payment[]
+  milesTransactions   MilesTransaction[]
+  reviews             Review[]
+  requestedTickets    SupportTicket[] @relation("TicketRequester")
+  assignedTickets     SupportTicket[] @relation("TicketAssignee")
+  searchRequests      SearchRequest[]
+  auditLogs           AuditLog[]
+  travelProfile       TravelProfile?
+  refreshTokens       RefreshToken[]
+  verificationTokens  VerificationToken[]
+}
+
+model TravelProfile {
+  id                   String    @id @default(uuid())
+  userId               String    @unique
+  travelBudget         Decimal?  @db.Decimal(10, 2)
+  travelTypes          String[]
+  preferredDestinations String[]
+  interests            String[]
+  accommodationStyle   String?
+  transportPreference  String?
+  travelersCount       Int       @default(1)
+  specialConstraints   String[]
+  priority             String?
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String
+  familyId  String
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ip        String?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model VerificationToken {
+  id        String           @id @default(uuid())
+  userId    String
+  type      VerificationType
+  tokenHash String
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+model Destination {
+  id            String    @id @default(uuid())
+  name          String    @unique
+  country       String
+  costFactor    Decimal   @db.Decimal(10, 2)
+  baseFlightCost Decimal   @db.Decimal(10, 2)
+  bestMonths    Int[]
+  description   String?
+  isSynthetic   Boolean   @default(true)
+  active        Boolean   @default(true)
+  activities    Activity[]
+  trips         Trip[]
+  reviews       Review[]
+}
+
+model Activity {
+  id            String          @id @default(uuid())
+  destinationId String
+  name          String
+  cost          Decimal         @db.Decimal(10, 2)
+  interestTag   InterestTag
+  indoor        Boolean
+  durationMin   Int
+  openHour      String?
+  closeHour     String?
+  lat           Decimal?        @db.Decimal(10, 7)
+  lng           Decimal?        @db.Decimal(10, 7)
+  priceVerified Boolean         @default(false)
+  destination   Destination     @relation(fields: [destinationId], references: [id], onDelete: Restrict)
+  itineraryItems ItineraryItem[]
+}
+
+model Trip {
+  id               String         @id @default(uuid())
+  userId           String
+  destinationId    String
+  title            String
+  strategy         Strategy
+  status           TripStatus     @default(SAVED)
+  budget           Decimal        @db.Decimal(10, 2)
+  currency         String         @default("TND")
+  departureMonth   Int
+  durationDays     Int
+  travelers        Int
+  departureFactor  Decimal        @db.Decimal(10, 2) @default(1)
+  budgetScore      Int?
+  interestsScore   Int?
+  seasonScore      Int?
+  overallScore     Int?
+  searchSnapshot   Json?
+  shareToken       String?        @unique
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  destination      Destination    @relation(fields: [destinationId], references: [id], onDelete: Restrict)
+  itineraryItems   ItineraryItem[]
+  changes          TripChange[]
+  expenses         Expense[]
+  members          TripMember[]
+  groupExpenses    GroupExpense[]
+  checklistItems   ChecklistItem[]
+  vaultDocuments   VaultDocument[]
+}
+
+model SearchRequest {
+  id              String   @id @default(uuid())
+  userId          String
+  params          Json
+  results         Json
+  aiVersion       String
+  durationMs      Int
+  selectedStrategy Strategy?
+  createdAt       DateTime @default(now())
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ItineraryItem {
+  id            String          @id @default(uuid())
+  tripId        String
+  activityId    String
+  dayIndex      Int
+  position      Int
+  startTime     String?
+  travelMinutes Int             @default(0)
+  cost          Decimal         @db.Decimal(10, 2)
+  createdAt     DateTime        @default(now())
+  trip          Trip            @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  activity      Activity        @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  votes         ActivityVote[]
+
+  @@unique([tripId, dayIndex, position])
+}
+
+model TripChange {
+  id        String         @id @default(uuid())
+  tripId    String
+  userId    String
+  type      TripChangeType
+  label     String
+  before    Json
+  after     Json
+  createdAt DateTime       @default(now())
+  trip      Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+}
+
+model Expense {
+  id       String          @id @default(uuid())
+  tripId   String
+  userId   String
+  category ExpenseCategory
+  label    String
+  amount   Decimal         @db.Decimal(10, 2)
+  spentAt  DateTime
+  trip     Trip            @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ModelMetric {
+  id           String         @id @default(uuid())
+  modelName    String
+  modelVersion String
+  metric       MetricName
+  value        Decimal        @db.Decimal(10, 4)
+  k            Int?
+  dataType     MetricDataType
+  computedAt   DateTime       @default(now())
+}
+
+model TripMember {
+  id           String        @id @default(uuid())
+  tripId       String
+  userId       String?
+  displayName  String
+  email        String
+  interests    String[]
+  status       MemberStatus  @default(INVITED)
+  role         MemberRole    @default(MEMBER)
+  inviteTokenHash String?
+  trip         Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  votes        ActivityVote[]
+  paidExpenses GroupExpense[] @relation("ExpensePayer")
+  shares       GroupExpenseShare[]
+
+  @@unique([tripId, email])
+}
+
+model ActivityVote {
+  id              String      @id @default(uuid())
+  itineraryItemId String
+  memberId        String
+  value           Int
+  itineraryItem   ItineraryItem @relation(fields: [itineraryItemId], references: [id], onDelete: Cascade)
+  member          TripMember  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([itineraryItemId, memberId])
+}
+
+model GroupExpense {
+  id          String              @id @default(uuid())
+  tripId      String
+  payerMemberId String
+  amount      Decimal             @db.Decimal(10, 2)
+  label       String
+  splitRule   SplitRule
+  createdAt   DateTime            @default(now())
+  trip        Trip                @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  payer       TripMember          @relation("ExpensePayer", fields: [payerMemberId], references: [id], onDelete: Restrict)
+  shares      GroupExpenseShare[]
+}
+
+model GroupExpenseShare {
+  id            String       @id @default(uuid())
+  groupExpenseId String
+  memberId      String
+  shareAmount   Decimal      @db.Decimal(10, 2)
+  expense       GroupExpense @relation(fields: [groupExpenseId], references: [id], onDelete: Cascade)
+  member        TripMember   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([groupExpenseId, memberId])
+}
+
+model ChecklistItem {
+  id        String   @id @default(uuid())
+  tripId    String
+  label     String
+  done      Boolean  @default(false)
+  dueDate   DateTime?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  trip      Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+}
+
+model VaultDocument {
+  id          String   @id @default(uuid())
+  userId      String
+  tripId      String
+  fileName    String
+  contentType  String
+  sizeBytes   Int
+  storageKey  String
+  iv          String
+  authTag     String
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trip        Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id           String           @id @default(uuid())
+  userId       String
+  tripId       String?
+  type         NotificationType
+  title        String
+  message      String
+  channel      String           @default("IN_APP")
+  scheduledFor DateTime?
+  sentAt       DateTime?
+  readAt       DateTime?
+  createdAt    DateTime         @default(now())
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SubscriptionPlan {
+  id             String         @id @default(uuid())
+  code           PlanCode       @unique
+  name           String
+  priceMonthly   Decimal        @db.Decimal(10, 2)
+  currency       String         @default("TND")
+  active         Boolean        @default(true)
+  subscriptions  Subscription[]
+}
+
+model Subscription {
+  id              String             @id @default(uuid())
+  userId          String
+  planId          String
+  status          SubscriptionStatus
+  startedAt       DateTime           @default(now())
+  currentPeriodEnd DateTime
+  canceledAt      DateTime?
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan            SubscriptionPlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments        Payment[]
+}
+
+model Payment {
+  id                 String        @id @default(uuid())
+  subscriptionId     String
+  userId             String
+  amount             Decimal       @db.Decimal(10, 2)
+  currency           String        @default("TND")
+  provider           String
+  providerPaymentId  String        @unique
+  idempotencyKey     String        @unique
+  status             PaymentStatus
+  createdAt          DateTime      @default(now())
+  subscription       Subscription  @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PaymentEvent {
+  id             String   @id @default(uuid())
+  providerEventId String  @unique
+  type           String
+  processedAt    DateTime @default(now())
+}
+
+model MilesTransaction {
+  id         String    @id @default(uuid())
+  userId     String
+  points     Int
+  type       MilesType
+  reason     String
+  sourceType String?
+  sourceId   String?
+  expiresAt  DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, reason, sourceType, sourceId])
+}
+
+model Review {
+  id           String       @id @default(uuid())
+  userId       String?
+  destinationId String
+  rating       Int
+  comment      String?
+  status       ReviewStatus @default(PENDING)
+  moderatedById String?
+  createdAt    DateTime     @default(now())
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  destination  Destination  @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, destinationId])
+}
+
+model SupportTicket {
+  id          String       @id @default(uuid())
+  requesterId String
+  assigneeId  String?
+  type        TicketType
+  subject     String
+  message     String
+  status      TicketStatus @default(OPEN)
+  createdAt   DateTime     @default(now())
+  resolvedAt  DateTime?
+  requester   User         @relation("TicketRequester", fields: [requesterId], references: [id], onDelete: SetNull)
+  assignee    User?        @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String?
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+}
