@@ -50,9 +50,11 @@ export interface TravelSearchPayload extends Search {
 }
 
 export interface CreateTripPayload {
+  searchRequestId: string
+  strategy: 'SMART_SAVER' | 'BALANCED_TRIP' | 'PREMIUM_ESCAPE' | 'SURPRISE_ME'
   title: string
-  search: TravelSearchPayload
-  plan: Plan
+  search?: TravelSearchPayload
+  plan?: Plan
 }
 
 export interface GroupParticipant {

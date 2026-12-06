@@ -26,7 +26,14 @@ export default function TripPage() {
     setSaving(true)
     setSaveMessage(null)
     try {
-      await travelService.saveTrip({ title: `Voyage à ${plan.dest}`, search, plan })
+      const strategyMap = { saver: 'SMART_SAVER', balanced: 'BALANCED_TRIP', premium: 'PREMIUM_ESCAPE' } as const
+      await travelService.saveTrip({
+        searchRequestId: travelService.searchRequestId ?? '',
+        strategy: strategyMap[plan.key],
+        title: `Voyage à ${plan.dest}`,
+        search,
+        plan,
+      })
       setSaveMessage('Voyage sauvegardé dans votre carnet.')
     } catch {
       setSaveMessage('Impossible de sauvegarder le voyage. Réessayez.')
