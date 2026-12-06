@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../../services/api'
+import { env } from '../../../lib/env'
 import { useTrip } from '../useTrip'
 import Button from '../../../components/ui/Button'
 import Card from '../../../components/ui/Card'
@@ -30,6 +31,25 @@ export default function RescueTab({ plan }: { plan: Plan }) {
   useEffect(() => {
     const fetchWeather = async () => {
       setLoading(true)
+
+      if (env.useMock) {
+        const temperatures: Record<string, number> = {
+          Istanbul: 18,
+          Lisbonne: 21,
+          Marrakech: 26,
+          Barcelone: 23,
+          Budapest: 17,
+        }
+        setWeather({
+          temperatureC: temperatures[plan.dest] ?? 20,
+          description: 'Données météo de démonstration',
+          rainProbability: 10,
+          source: 'fallback',
+        })
+        setLoading(false)
+        return
+      }
+
       try {
         const response = await api.get<WeatherInfo>(`/travel/weather/${encodeURIComponent(plan.dest)}`)
         setWeather(response.data)
@@ -40,7 +60,7 @@ export default function RescueTab({ plan }: { plan: Plan }) {
       }
     }
 
-    fetchWeather()
+    void fetchWeather()
   }, [plan.dest])
 
   return (

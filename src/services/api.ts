@@ -38,7 +38,7 @@ api.interceptors.response.use(
   async (error: AxiosError) => {
     const original = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined
     const isAuthCall = original?.url?.startsWith('/auth/')
-    if (error.response?.status === 401 && original && !original._retry && !isAuthCall) {
+    if (!env.useMock && error.response?.status === 401 && original && !original._retry && !isAuthCall) {
       original._retry = true
       refreshing ??= refreshAccessToken().finally(() => {
         refreshing = null
