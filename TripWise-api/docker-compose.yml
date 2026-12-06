@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: tripwise
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - tripwise_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d tripwise"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/tripwise?schema=public
+      JWT_ACCESS_SECRET: development-access-secret-with-at-least-32-characters
+      REFRESH_TOKEN_PEPPER: development-refresh-pepper-at-least-32-characters
+      CORS_ORIGIN: http://localhost:5173
+      PORT: 3000
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ai-service:
+    build:
+      context: ../TripWise-ai-service
+    ports:
+      - "8000:8000"
+
+volumes:
+  tripwise_postgres:

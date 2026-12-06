@@ -12,6 +12,15 @@ dist
 dist-ssr
 *.local
 
+# Backend generated and local data
+TripWise-api/node_modules/
+TripWise-api/dist/
+TripWise-api/src/generated/
+TripWise-api/uploads/
+TripWise-api/.env
+TripWise-ai-service/__pycache__/
+TripWise-ai-service/.venv/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
